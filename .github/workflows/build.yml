@@ -10,6 +10,11 @@ on:
         required: false
         default: ''
 
+# رفع أو حذف جديد يلغي البناء الأقدم تلقائياً
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
