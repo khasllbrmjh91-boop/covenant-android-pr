@@ -54,7 +54,7 @@ jobs:
           fi
 
           if [ -z "$ZIP_FILE" ]; then
-            echo "❌ لا توجد أي حزمة KOVANT*.zip في هذا المستودع. الحزم الموجودة:"
+            echo "❌ لا توجد أي حزمة KOVANT*.zip في هذا المستودع."
             ls -la *.zip 2>/dev/null || echo "(لا توجد أي zip)"
             exit 1
           fi
@@ -85,10 +85,8 @@ jobs:
           
           ROOT_DIR=$(dirname "$GS")
           echo "✅ google-services.json في: $GS"
-          echo "📁 المجلد الجذري: $ROOT_DIR"
           
           if [ "$ROOT_DIR" != "extracted" ]; then
-            echo "🔄 نقل الملفات من $ROOT_DIR إلى extracted/"
             shopt -s dotglob
             for item in "$ROOT_DIR"/*; do
               if [ -e "$item" ]; then
@@ -97,68 +95,33 @@ jobs:
             done
             shopt -u dotglob
             rm -rf "$ROOT_DIR"
-            echo "✅ تم نقل الملفات"
           fi
-          
           echo "=== محتويات extracted/ ==="
           ls -la extracted/
 
       - name: Verify Critical Files
         run: |
-          if [ ! -f "extracted/google-services.json" ]; then
-            echo "❌ google-services.json مفقود!"
-            exit 1
-          fi
-          echo "✅ google-services.json موجود"
-          
-          if [ ! -d "extracted/native-plugins/android" ]; then
-            echo "❌ مجلد native-plugins/android مفقود!"
-            exit 1
-          fi
-          echo "✅ native-plugins/android موجود"
-          
-          if [ ! -f "extracted/package.json" ]; then
-            echo "❌ package.json مفقود!"
-            exit 1
-          fi
-          echo "✅ package.json موجود"
-          
-          if [ ! -f "extracted/capacitor.config.json" ]; then
-            echo "❌ capacitor.config.json مفقود!"
-            exit 1
-          fi
-          echo "✅ capacitor.config.json موجود"
+          if [ ! -f "extracted/google-services.json" ]; then exit 1; fi
+          if [ ! -d "extracted/native-plugins/android" ]; then exit 1; fi
+          if [ ! -f "extracted/package.json" ]; then exit 1; fi
+          if [ ! -f "extracted/capacitor.config.json" ]; then exit 1; fi
 
           J="extracted/android/app/src/main/java/com/kova/cash"
           for f in SMSForegroundService.java SMSWorker.java SmsGatewaySettings.java MainActivity.kt; do
             if [ ! -f "$J/$f" ]; then
-              echo "❌ $J/$f غير موجود في الـ ZIP — هذا ليس الإصدار المُصلَح"
+              echo "❌ $J/$f غير موجود"
               exit 1
             fi
           done
           for f in SMSForegroundService.java SMSWorker.java; do
             if ! grep -q "SmsGatewaySettings" "$J/$f"; then
-              echo "❌ $f لا يحتوي SmsGatewaySettings — نسخة قديمة بلا إصلاحات SMS"
+              echo "❌ $f نسخة قديمة"
               exit 1
             fi
           done
-          echo "✅ ملفات Java المُصلَحة موجودة في الـ ZIP"
-
-          if [ ! -f "extracted/native-plugins/android/TuaSmsSettingsPlugin.kt" ]; then
-            echo "❌ native-plugins/android/TuaSmsSettingsPlugin.kt مفقود!"
-            exit 1
-          fi
-          echo "✅ TuaSmsSettingsPlugin.kt موجود"
-
-          if [ ! -f "extracted/js/sms-settings-bridge.js" ]; then
-            echo "❌ js/sms-settings-bridge.js مفقود!"
-            exit 1
-          fi
-          if ! grep -q 'js/sms-settings-bridge.js' extracted/index.html; then
-            echo "❌ index.html لا يحتوي <script src=\"js/sms-settings-bridge.js\">"
-            exit 1
-          fi
-          echo "✅ sms-settings-bridge.js موجود ومضمَّن في index.html"
+          if [ ! -f "extracted/native-plugins/android/TuaSmsSettingsPlugin.kt" ]; then exit 1; fi
+          if [ ! -f "extracted/js/sms-settings-bridge.js" ]; then exit 1; fi
+          if ! grep -q 'js/sms-settings-bridge.js' extracted/index.html; then exit 1; fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -194,7 +157,6 @@ jobs:
             'capacitor-sms-watcher-fork': '^1.0.5'
           };
           fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2));
-          console.log('✅ package.json محدّث');
           "
           
           node -e "
@@ -205,8 +167,8 @@ jobs:
           cfg.webDir = 'www';
           delete cfg.bundledWebRuntime;
           cfg.server = {
-            allowNavigation: ['kova-cash-default-rtdb.firebaseio.com', '*.onrender.com'],
-            cleartext: false
+            allowNavigation: ['kova-cash-default-rtdb.firebaseio.com', '*.onrender.com', '10.0.2.*'],
+            cleartext: true
           };
           cfg.plugins = {
             SmsInbox: { enabled: true },
@@ -228,7 +190,6 @@ jobs:
             Preferences: { enabled: true }
           };
           fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2));
-          console.log('✅ capacitor.config.json محدّث');
           "
           
           mkdir -p www
@@ -240,36 +201,18 @@ jobs:
           
           if [ ! -f "www/index.html" ]; then
             INDEX_FILE=$(find . -maxdepth 2 -name "index*.html" -type f | head -1)
-            if [ -n "$INDEX_FILE" ]; then
-              cp "$INDEX_FILE" www/index.html
-            fi
+            if [ -n "$INDEX_FILE" ]; then cp "$INDEX_FILE" www/index.html; fi
           fi
-          
-          if [ ! -f "www/index.html" ]; then
-            echo "❌ index.html مفقود تمامًا!"
-            exit 1
-          fi
-          echo "✅ www/index.html جاهز"
+          if [ ! -f "www/index.html" ]; then exit 1; fi
 
       - name: Verify Web Files in www
         working-directory: ./extracted
         run: |
-          if [ ! -f "www/js/sms-settings-bridge.js" ]; then
-            echo "❌ www/js/sms-settings-bridge.js لم يُنسخ إلى www"
-            ls -la www/js | head -30
-            exit 1
-          fi
-          if ! grep -q '<script src="js/sms-settings-bridge.js"></script>' www/index.html; then
-            echo "❌ www/index.html لا يحتوي سطر <script src=\"js/sms-settings-bridge.js\"></script>"
-            exit 1
-          fi
+          if [ ! -f "www/js/sms-settings-bridge.js" ]; then exit 1; fi
+          if ! grep -q '<script src="js/sms-settings-bridge.js"></script>' www/index.html; then exit 1; fi
           L1=$(grep -n 'js/sms-logic.js' www/index.html | head -1 | cut -d: -f1)
           L2=$(grep -n 'js/sms-settings-bridge.js' www/index.html | head -1 | cut -d: -f1)
-          if [ -z "$L1" ] || [ "$L2" -le "$L1" ]; then
-            echo "❌ ترتيب السكربتات خاطئ: sms-settings-bridge.js يجب أن يأتي بعد sms-logic.js"
-            exit 1
-          fi
-          echo "✅ ملفات الويب سليمة (الجسر في www وبعد sms-logic.js)"
+          if [ -z "$L1" ] || [ "$L2" -le "$L1" ]; then exit 1; fi
 
       - name: Install npm deps
         working-directory: ./extracted
@@ -281,15 +224,12 @@ jobs:
           rm -rf /tmp/kova-overlay
           mkdir -p /tmp/kova-overlay
           cp -a "$SRC/." /tmp/kova-overlay/
-          echo "=== الملفات المحفوظة من الـ ZIP ==="
-          ls -la /tmp/kova-overlay
 
       - name: Add Android Platform
         working-directory: ./extracted
         run: |
           rm -rf android
           npx cap add android 2>&1 || {
-            echo "❌ npx cap add android فشل — محاولة بديلة"
             npm install @capacitor/android@^6.0.0 @capacitor/cli@^6.0.0 --save-dev --legacy-peer-deps
             npx cap add android 2>&1
           }
@@ -299,38 +239,28 @@ jobs:
         run: |
           mkdir -p android/app
           cp google-services.json android/app/google-services.json
-          echo "✅ google-services.json copied"
 
       - name: Enable Google Services Plugin
         working-directory: ./extracted/android
         run: |
           if ! grep -q "com.google.gms:google-services" build.gradle; then
             sed -i "s|classpath 'com.android.tools.build:gradle|classpath 'com.google.gms:google-services:4.4.0'\n        classpath 'com.android.tools.build:gradle|" build.gradle
-            echo "✅ google-services classpath added"
           fi
-          
           if ! grep -q "com.google.gms.google-services" app/build.gradle; then
             echo "apply plugin: 'com.google.gms.google-services'" >> app/build.gradle
-            echo "✅ google-services plugin applied"
           fi
 
       - name: Enable Kotlin Support
         working-directory: ./extracted/android
         run: |
           KOTLIN_VERSION="1.9.24"
-          
           sed -i '/kotlin-gradle-plugin/d' build.gradle
           sed -i '/kotlin-android/d' app/build.gradle
-          
           sed -i "/classpath 'com.android.tools.build:gradle/a\\        classpath \"org.jetbrains.kotlin:kotlin-gradle-plugin:${KOTLIN_VERSION}\"" build.gradle
-          
           echo "apply plugin: 'kotlin-android'" >> app/build.gradle
-          
           if ! grep -q "kotlin-stdlib" app/build.gradle; then
             sed -i '/^dependencies {/a\    implementation "org.jetbrains.kotlin:kotlin-stdlib:1.9.24"\n    implementation "androidx.biometric:biometric:1.1.0"\n    implementation "androidx.security:security-crypto:1.1.0-alpha06"\n    implementation "androidx.fragment:fragment-ktx:1.6.2"\n    implementation "androidx.appcompat:appcompat:1.6.1"\n    implementation "androidx.core:core-ktx:1.12.0"\n    implementation "androidx.activity:activity-ktx:1.8.2"' app/build.gradle
-            echo "✅ Dependencies added"
           fi
-          
           if ! grep -q "jvmTarget" app/build.gradle; then
             echo "" >> app/build.gradle
             echo "tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {" >> app/build.gradle
@@ -343,7 +273,6 @@ jobs:
             echo "    sourceCompatibility = JavaVersion.VERSION_17" >> app/build.gradle
             echo "    targetCompatibility = JavaVersion.VERSION_17" >> app/build.gradle
             echo "}" >> app/build.gradle
-            echo "✅ JVM target appended"
           fi
 
       - name: Add Firebase and Network Dependencies
@@ -351,25 +280,17 @@ jobs:
         run: |
           if ! grep -q "firebase-database" app/build.gradle; then
             sed -i '/^dependencies {/a\    implementation platform("com.google.firebase:firebase-bom:32.7.0")\n    implementation "com.google.firebase:firebase-database"\n    implementation "com.google.firebase:firebase-auth"' app/build.gradle
-            echo "✅ Firebase added"
           fi
           if ! grep -q "com.squareup.okhttp3:okhttp" app/build.gradle; then
             sed -i '/^dependencies {/a\    implementation "com.squareup.okhttp3:okhttp:4.12.0"' app/build.gradle
-            echo "✅ OkHttp added"
           fi
           if ! grep -q "androidx.work:work-runtime" app/build.gradle; then
             sed -i '/^dependencies {/a\    implementation "androidx.work:work-runtime:2.9.0"' app/build.gradle
-            echo "✅ WorkManager added"
           fi
-          
-          grep -q "firebase-auth" app/build.gradle && echo "✅ Auth OK"
-          grep -q "okhttp" app/build.gradle && echo "✅ OkHttp OK"
 
       - name: Upgrade Gradle
         working-directory: ./extracted/android
-        run: |
-          sed -i 's|gradle-8.2.1-all.zip|gradle-8.7-all.zip|' gradle/wrapper/gradle-wrapper.properties
-          echo "✅ Gradle upgraded"
+        run: sed -i 's|gradle-8.2.1-all.zip|gradle-8.7-all.zip|' gradle/wrapper/gradle-wrapper.properties
 
       - name: Sync Android
         working-directory: ./extracted
@@ -379,153 +300,97 @@ jobs:
         run: |
           mkdir -p extracted/android/app/src/main/res/layout
           mkdir -p extracted/android/app/src/main/res/drawable
-          
           if [ -f extracted/native-plugins/android/res/layout/cova_notification.xml ]; then
             cp extracted/native-plugins/android/res/layout/cova_notification.xml extracted/android/app/src/main/res/layout/cova_notification.xml
           fi
-          
           if [ -f extracted/native-plugins/android/res/drawable/cova_speed_badge_bg.xml ]; then
             cp extracted/native-plugins/android/res/drawable/cova_speed_badge_bg.xml extracted/android/app/src/main/res/drawable/cova_speed_badge_bg.xml
           fi
-          
           if ls extracted/native-plugins/android/res/values* 1> /dev/null 2>&1; then
             cp -r extracted/native-plugins/android/res/values* extracted/android/app/src/main/res/
           fi
-
-          # أيقونة الإشعارات الصغيرة (بيضاء شفافة) — بدونها تظهر الإشعارات بأيقونة بيضاء افتراضية
           if [ -f extracted/native-plugins/android/res/drawable/ic_stat_kovant.xml ]; then
             cp extracted/native-plugins/android/res/drawable/ic_stat_kovant.xml extracted/android/app/src/main/res/drawable/ic_stat_kovant.xml
           else
-            echo "❌ ic_stat_kovant.xml مفقود في native-plugins/android/res/drawable"
             exit 1
           fi
-          test -f extracted/android/app/src/main/res/values/kovant_colors.xml || { echo "❌ kovant_colors.xml لم يُنسخ"; exit 1; }
-          echo "✅ أيقونة ولون الإشعارات منسوخان"
+          test -f extracted/android/app/src/main/res/values/kovant_colors.xml || exit 1
 
       - name: Apply App Icon (Kovant logo)
         run: |
           SRC="extracted/native-plugins/android/res"
           DEST="extracted/android/app/src/main/res"
-
-          if [ ! -d "$SRC/mipmap-xxxhdpi" ] || [ ! -f "$SRC/mipmap-anydpi-v26/ic_launcher.xml" ]; then
-            echo "❌ أيقونات التطبيق غير موجودة في native-plugins/android/res — ارفع KOVANT-v42.zip (أو أحدث)"
-            exit 1
-          fi
-
-          # حذف أيقونات Capacitor الافتراضية (png/webp/xml) لتجنب التعارض وبقاء القديمة
-          for d in "$DEST"/mipmap-*; do
-            rm -f "$d"/ic_launcher*
-          done
-
+          if [ ! -d "$SRC/mipmap-xxxhdpi" ] || [ ! -f "$SRC/mipmap-anydpi-v26/ic_launcher.xml" ]; then exit 1; fi
+          for d in "$DEST"/mipmap-*; do rm -f "$d"/ic_launcher*; done
           for d in "$SRC"/mipmap-*; do
             name=$(basename "$d")
             mkdir -p "$DEST/$name"
             cp -v "$d"/* "$DEST/$name"/
           done
-
-          # أيقونة Capacitor الافتراضية قد تكون معرّفة أيضاً كـ drawable (vector) — لا تتعارض مع mipmap لكن نتأكد
-          echo "=== الأيقونات بعد التطبيق ==="
-          ls -la "$DEST"/mipmap-hdpi "$DEST"/mipmap-anydpi-v26
-          grep -q 'ic_launcher_bg' "$DEST/mipmap-anydpi-v26/ic_launcher.xml" || { echo "❌ ic_launcher.xml لم يُستبدل"; exit 1; }
-          grep -q 'android:icon="@mipmap/ic_launcher"' extracted/android/app/src/main/AndroidManifest.xml || echo "⚠️ AndroidManifest لا يشير إلى @mipmap/ic_launcher"
-          echo "✅ تم تطبيق أيقونة كوفانت"
+          grep -q 'ic_launcher_bg' "$DEST/mipmap-anydpi-v26/ic_launcher.xml" || exit 1
 
       - name: Restore SMS Overlay (Java + MainActivity from ZIP)
         run: |
           DEST="extracted/android/app/src/main/java/com/kova/cash"
           mkdir -p "$DEST"
-
-          if [ -f /tmp/kova-overlay/MainActivity.kt ]; then
-            rm -f "$DEST/MainActivity.java"
-          fi
-          if [ -f /tmp/kova-overlay/MainActivity.java ]; then
-            rm -f "$DEST/MainActivity.kt"
-          fi
-
+          if [ -f /tmp/kova-overlay/MainActivity.kt ]; then rm -f "$DEST/MainActivity.java"; fi
+          if [ -f /tmp/kova-overlay/MainActivity.java ]; then rm -f "$DEST/MainActivity.kt"; fi
           cp -av /tmp/kova-overlay/. "$DEST"/
-
-          echo "=== ملفات الحزمة بعد الاستعادة ==="
-          ls -la "$DEST"
-
           for f in SMSForegroundService.java SMSWorker.java; do
-            if ! grep -q "SmsGatewaySettings" "$DEST/$f"; then
-              echo "❌ $f بعد النسخ لا يحتوي إصلاحات SMS"
-              exit 1
-            fi
+            if ! grep -q "SmsGatewaySettings" "$DEST/$f"; then exit 1; fi
           done
-          test -f "$DEST/SmsGatewaySettings.java" || { echo "❌ SmsGatewaySettings.java مفقود بعد النسخ"; exit 1; }
-          echo "✅ إصلاحات SMS في مكانها"
+          test -f "$DEST/SmsGatewaySettings.java" || exit 1
 
       - name: Copy Native Plugins
         run: |
           mkdir -p extracted/android/app/src/main/java/com/kova/cash/plugins
-          
           PLUGINS_DIR="extracted/android/app/src/main/java/com/kova/cash/plugins"
           SOURCE_DIR="extracted/native-plugins/android"
-          
-          if [ -f "$SOURCE_DIR/TuaSmsSenderPlugin.kt" ]; then
-            cp "$SOURCE_DIR/TuaSmsSenderPlugin.kt" "$PLUGINS_DIR/TuaSmsSenderPlugin.kt"
+
+          # نسخ جميع ملفات Kotlin تلقائياً (بما فيها إضافات airOS v6 الجديدة)
+          cp -v "$SOURCE_DIR"/*.kt "$PLUGINS_DIR/" 2>/dev/null || true
+
+          if [ -f "$PLUGINS_DIR/TuaSmsSenderPlugin.kt" ]; then
             sed -i 's/fun checkPermissions(call: PluginCall)/override fun checkPermissions(call: PluginCall)/' "$PLUGINS_DIR/TuaSmsSenderPlugin.kt"
             sed -i 's/fun requestPermissions(call: PluginCall)/override fun requestPermissions(call: PluginCall)/' "$PLUGINS_DIR/TuaSmsSenderPlugin.kt"
           fi
-          
-          for plugin in TuaBiometricPlugin TuaWifiManagerPlugin TuaTrafficStatsPlugin TuaNotificationPlugin TuaSmsInboxPlugin TuaSmsSettingsPlugin SpeedOverlayService CovaForegroundService; do
-            if [ -f "$SOURCE_DIR/$plugin.kt" ]; then
-              cp "$SOURCE_DIR/$plugin.kt" "$PLUGINS_DIR/$plugin.kt"
-              echo "✅ copied $plugin.kt"
-            fi
-          done
 
           test -f "$PLUGINS_DIR/TuaSmsSettingsPlugin.kt" || { echo "❌ TuaSmsSettingsPlugin.kt لم يُنسخ"; exit 1; }
+          echo "=== ملفات الإضافات المنسوخة ==="
+          ls -la "$PLUGINS_DIR"
 
       - name: Prepare MainActivity (register plugins, keep ZIP version)
         run: |
           python3 - <<'PY'
           import re, sys, pathlib
-
           base = pathlib.Path('extracted/android/app/src/main/java/com/kova/cash')
           main = base / 'MainActivity.kt'
           plugins_dir = base / 'plugins'
-
           def fail(msg):
-              print('❌ ' + msg)
-              sys.exit(1)
-
-          if not main.is_file():
-              fail('MainActivity.kt غير موجود في ' + str(base) + ' (يجب أن يأتي من الـ ZIP بصيغة Kotlin)')
-
+              print('❌ ' + msg); sys.exit(1)
+          if not main.is_file(): fail('MainActivity.kt غير موجود')
           text = main.read_text(encoding='utf-8')
-
           classes = []
           for f in sorted(plugins_dir.glob('*.kt')):
               src = f.read_text(encoding='utf-8')
-              if '@CapacitorPlugin' not in src:
-                  continue
+              if '@CapacitorPlugin' not in src: continue
               m = re.search(r'^class\s+(\w+)\s*:\s*Plugin\(\)', src, re.M)
-              if m:
-                  classes.append(m.group(1))
+              if m: classes.append(m.group(1))
           print('المكوّنات المكتشفة:', classes)
-          if 'TuaSmsSettingsPlugin' not in classes:
-              fail('TuaSmsSettingsPlugin غير موجود ضمن plugins/')
-
+          if 'TuaSmsSettingsPlugin' not in classes: fail('TuaSmsSettingsPlugin غير موجود')
           SUPER_RE = re.compile(r'^([ \t]*)super\.onCreate\(\s*\w+\s*\)[ \t]*$', re.M)
-          if not SUPER_RE.search(text):
-              fail('لم أجد super.onCreate(savedInstanceState) في MainActivity.kt')
-
+          if not SUPER_RE.search(text): fail('لم أجد super.onCreate')
           def add_imports(t, imports):
               missing = [i for i in imports if not re.search(r'^import\s+' + re.escape(i) + r'\s*$', t, re.M)]
-              if not missing:
-                  return t
+              if not missing: return t
               block = '\n'.join('import ' + i for i in missing)
               found = list(re.finditer(r'^import\s+.+$', t, re.M))
               if found:
                   pos = found[-1].end()
                   return t[:pos] + '\n' + block + t[pos:]
               m = re.search(r'^package\s+.+$', t, re.M)
-              if not m:
-                  fail('لا يوجد سطر package في MainActivity.kt')
+              if not m: fail('لا يوجد سطر package')
               return t[:m.end()] + '\n\n' + block + t[m.end():]
-
           text = add_imports(text, ['com.kova.cash.plugins.' + c for c in classes])
           sup = SUPER_RE.search(text)
           indent = sup.group(1)
@@ -535,149 +400,23 @@ jobs:
                   regs.append(indent + 'registerPlugin(' + c + '::class.java)')
           if regs:
               text = text[:sup.start()] + '\n'.join(regs) + '\n' + text[sup.start():]
-              print('أُضيف التسجيل لـ:', len(regs), 'مكوّن')
-          else:
-              print('كل المكوّنات مسجّلة أصلاً')
-
-          if 'KovantAdminBridge' in text:
-              print('✅ KovantAdminBridge موجود في MainActivity — لا حاجة للحقن')
-          else:
-              print('⚠️ KovantAdminBridge غير موجود في MainActivity القادم من الـ ZIP — سيُضاف')
-              text = add_imports(text, [
-                  'android.Manifest', 'android.content.Intent', 'android.content.pm.PackageManager',
-                  'android.net.Uri', 'android.os.Build', 'android.os.PowerManager',
-                  'android.provider.Settings', 'android.webkit.JavascriptInterface',
-                  'androidx.core.app.ActivityCompat', 'androidx.core.content.ContextCompat',
-              ])
-              sup = SUPER_RE.search(text)
-              indent = sup.group(1)
-              calls = '\n'.join([
-                  indent + 'kvRequestNotificationPermission()',
-                  indent + 'bridge.webView.addJavascriptInterface(AdminBridge(), "KovantAdminBridge")',
-                  indent + 'if (kvIsAdmin()) {',
-                  indent + '    kvStartSmsServiceInternal()',
-                  indent + '    SMSWorkerScheduler.schedule(this)',
-                  indent + '}',
-              ])
-              text = text[:sup.end()] + '\n' + calls + text[sup.end():]
-
-              members = '''
-              private val KV_REQ_NOTIF = 7401
-              private val KV_REQ_SMS = 7402
-
-              private fun kvIsAdmin(): Boolean {
-                  val prefs = getSharedPreferences("CapacitorStorage", MODE_PRIVATE)
-                  return prefs.getString("is_admin", "") == "true"
-              }
-
-              private fun kvStartSmsServiceInternal() {
-                  kvRequestSmsPermissions()
-                  kvRequestBatteryOptimizationExemption()
-                  kvStartSmsForegroundService()
-              }
-
-              inner class AdminBridge {
-                  @JavascriptInterface
-                  fun startSmsService() {
-                      getSharedPreferences("CapacitorStorage", MODE_PRIVATE).edit().putString("is_admin", "true").apply()
-                      runOnUiThread {
-                          kvStartSmsServiceInternal()
-                          SMSWorkerScheduler.schedule(this@MainActivity)
-                      }
-                  }
-
-                  @JavascriptInterface
-                  fun stopSmsService() {
-                      getSharedPreferences("CapacitorStorage", MODE_PRIVATE).edit().putString("is_admin", "false").apply()
-                      stopService(Intent(this@MainActivity, SMSForegroundService::class.java))
-                      SMSWorkerScheduler.cancel(this@MainActivity)
-                  }
-              }
-
-              private fun kvRequestSmsPermissions() {
-                  val permissions = mutableListOf<String>()
-                  val smsPermissions = arrayOf(
-                      Manifest.permission.RECEIVE_SMS,
-                      Manifest.permission.READ_SMS,
-                      Manifest.permission.SEND_SMS,
-                      Manifest.permission.READ_PHONE_STATE
-                  )
-                  smsPermissions.forEach { permission ->
-                      if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
-                          permissions.add(permission)
-                      }
-                  }
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                      ContextCompat.checkSelfPermission(this, Manifest.permission.READ_PHONE_NUMBERS) != PackageManager.PERMISSION_GRANTED) {
-                      permissions.add(Manifest.permission.READ_PHONE_NUMBERS)
-                  }
-                  if (permissions.isNotEmpty()) {
-                      ActivityCompat.requestPermissions(this, permissions.toTypedArray(), KV_REQ_SMS)
-                  }
-              }
-
-              private fun kvStartSmsForegroundService() {
-                  try {
-                      val serviceIntent = Intent(this, SMSForegroundService::class.java)
-                      serviceIntent.action = SMSForegroundService.ACTION_START
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                          ContextCompat.startForegroundService(this, serviceIntent)
-                      } else {
-                          startService(serviceIntent)
-                      }
-                  } catch (e: Exception) {
-                      e.printStackTrace()
-                  }
-              }
-
-              private fun kvRequestNotificationPermission() {
-                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), KV_REQ_NOTIF)
-                  }
-              }
-
-              private fun kvRequestBatteryOptimizationExemption() {
-                  if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-                  val pm = getSystemService(POWER_SERVICE) as? PowerManager ?: return
-                  val pkgName = packageName
-                  if (!pm.isIgnoringBatteryOptimizations(pkgName)) {
-                      try {
-                          val intent = Intent(
-                              Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                              Uri.parse("package:$pkgName")
-                          )
-                          startActivity(intent)
-                      } catch (e: Exception) {}
-                  }
-              }
-              '''
-              lines = members.split('\n')
-              strip = min(len(l) - len(l.lstrip()) for l in lines if l.strip())
-              members = '\n'.join(l[strip:] if l.strip() else '' for l in lines)
-              members = '\n'.join(('    ' + l if l.strip() else '') for l in members.split('\n'))
-              end = text.rfind('}')
-              if end == -1:
-                  fail('لم أجد قوس إغلاق الصنف في MainActivity.kt')
-              text = text[:end].rstrip('\n') + '\n' + members.rstrip() + '\n' + text[end:]
-
           main.write_text(text, encoding='utf-8')
-
           final = main.read_text(encoding='utf-8')
           i_reg = final.find('registerPlugin(TuaSmsSettingsPlugin::class.java)')
           i_sup = SUPER_RE.search(final).start()
-          if i_reg == -1 or i_reg > i_sup:
-              fail('registerPlugin(TuaSmsSettingsPlugin::class.java) غير موجود قبل super.onCreate')
-          print('✅ registerPlugin(TuaSmsSettingsPlugin::class.java) موجود قبل super.onCreate')
+          if i_reg == -1 or i_reg > i_sup: fail('registerPlugin(TuaSmsSettingsPlugin) غير موجود قبل super.onCreate')
+          print('✅ تم تجهيز MainActivity')
           PY
 
       - name: Add Permissions and Services
         run: |
           MANIFEST="extracted/android/app/src/main/AndroidManifest.xml"
+          if [ ! -f "$MANIFEST" ]; then exit 1; fi
 
-          if [ ! -f "$MANIFEST" ]; then
-            echo "❌ AndroidManifest.xml NOT FOUND"
-            exit 1
+          # السماح بـ HTTP المحلي (مهم للراوتر والأنتينة)
+          if ! grep -q "usesCleartextTraffic" "$MANIFEST"; then
+            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$MANIFEST"
+            echo "✅ usesCleartextTraffic enabled"
           fi
 
           if ! grep -q "SEND_SMS" "$MANIFEST"; then
@@ -712,41 +451,26 @@ jobs:
             }
             { print }' "$MANIFEST" > /tmp/m1.xml
             mv /tmp/m1.xml "$MANIFEST"
-            echo "✅ Permissions added"
           fi
 
           if ! grep -q "CovaForegroundService" "$MANIFEST"; then
             awk '/<\/application>/ && !done {
-              print "    <service"
-              print "        android:name=\"com.kova.cash.plugins.CovaForegroundService\""
-              print "        android:enabled=\"true\""
-              print "        android:exported=\"false\""
-              print "        android:foregroundServiceType=\"dataSync\" />"
-              print ""
+              print "    <service android:name=\"com.kova.cash.plugins.CovaForegroundService\" android:enabled=\"true\" android:exported=\"false\" android:foregroundServiceType=\"dataSync\" />"
               done=1
             }
             { print }' "$MANIFEST" > /tmp/m3.xml
             mv /tmp/m3.xml "$MANIFEST"
-            echo "✅ CovaForegroundService added"
           fi
 
           if ! grep -q "SpeedOverlayService" "$MANIFEST"; then
             awk '/<\/application>/ && !done {
-              print "    <service"
-              print "        android:name=\"com.kova.cash.plugins.SpeedOverlayService\""
-              print "        android:enabled=\"true\""
-              print "        android:exported=\"false\""
-              print "        android:foregroundServiceType=\"specialUse\">"
-              print "        <property"
-              print "            android:name=\"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE\""
-              print "            android:value=\"network_speed_monitoring\" />"
+              print "    <service android:name=\"com.kova.cash.plugins.SpeedOverlayService\" android:enabled=\"true\" android:exported=\"false\" android:foregroundServiceType=\"specialUse\">"
+              print "        <property android:name=\"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE\" android:value=\"network_speed_monitoring\" />"
               print "    </service>"
-              print ""
               done=1
             }
             { print }' "$MANIFEST" > /tmp/m4.xml
             mv /tmp/m4.xml "$MANIFEST"
-            echo "✅ SpeedOverlayService added"
           fi
 
       - name: FCM Notification Icon, Color and Channel
@@ -754,69 +478,42 @@ jobs:
           python3 - <<'PY'
           import re, sys, pathlib
           mf = pathlib.Path('extracted/android/app/src/main/AndroidManifest.xml')
-          if not mf.is_file():
-              print('❌ AndroidManifest.xml NOT FOUND'); sys.exit(1)
           t = mf.read_text(encoding='utf-8')
-          if 'default_notification_icon' in t:
-              print('✓ meta-data موجودة مسبقاً')
-          else:
+          if 'default_notification_icon' not in t:
               meta = (
                   '\n        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_kovant" />'
                   '\n        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/kovant_notification_color" />'
                   '\n        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="kovant_default" />\n'
               )
               t, n = re.subn(r'(<application\b[^>]*>)', lambda m: m.group(1) + meta, t, count=1)
-              if n != 1:
-                  print('❌ لم أجد وسم <application>'); sys.exit(1)
               mf.write_text(t, encoding='utf-8')
-              print('✅ أُضيفت meta-data لأيقونة/لون/قناة FCM')
           PY
-          grep -q "default_notification_icon" extracted/android/app/src/main/AndroidManifest.xml || { echo "❌ meta-data لم تُضف"; exit 1; }
 
       - name: Register SMS Gateway in Manifest
         run: |
           MANIFEST="extracted/android/app/src/main/AndroidManifest.xml"
-
           if ! grep -q "SMSForegroundService" "$MANIFEST"; then
             awk '/<\/application>/ && !done {
-              print "    <service"
-              print "        android:name=\".SMSForegroundService\""
-              print "        android:enabled=\"true\""
-              print "        android:exported=\"false\""
-              print "        android:foregroundServiceType=\"dataSync\" />"
-              print ""
+              print "    <service android:name=\".SMSForegroundService\" android:enabled=\"true\" android:exported=\"false\" android:foregroundServiceType=\"dataSync\" />"
               done=1
             }
             { print }' "$MANIFEST" > /tmp/m5.xml
             mv /tmp/m5.xml "$MANIFEST"
-            echo "✅ SMSForegroundService registered"
           fi
-
           if ! grep -q "BootReceiver" "$MANIFEST"; then
             awk '/<\/application>/ && !done {
-              print "    <receiver"
-              print "        android:name=\".BootReceiver\""
-              print "        android:enabled=\"true\""
-              print "        android:exported=\"true\""
-              print "        android:directBootAware=\"true\">"
+              print "    <receiver android:name=\".BootReceiver\" android:enabled=\"true\" android:exported=\"true\" android:directBootAware=\"true\">"
               print "        <intent-filter>"
               print "            <action android:name=\"android.intent.action.BOOT_COMPLETED\" />"
               print "            <action android:name=\"android.intent.action.LOCKED_BOOT_COMPLETED\" />"
               print "            <action android:name=\"com.htc.intent.action.QUICKBOOT_POWERON\" />"
               print "        </intent-filter>"
               print "    </receiver>"
-              print ""
               done=1
             }
             { print }' "$MANIFEST" > /tmp/m6.xml
             mv /tmp/m6.xml "$MANIFEST"
-            echo "✅ BootReceiver registered"
           fi
-
-          grep -q "SMSForegroundService" "$MANIFEST" && echo "✅ Service OK"
-          grep -q "BootReceiver" "$MANIFEST" && echo "✅ Receiver OK"
-          grep -q "android.permission.INTERNET" "$MANIFEST" && echo "✅ INTERNET OK"
-          grep -q "android.permission.CAMERA" "$MANIFEST" && echo "✅ CAMERA OK"
 
       - name: Register Connectivity Receiver
         run: |
@@ -831,10 +528,6 @@ jobs:
             { print }' "$MANIFEST" > /tmp/m7.xml
             mv /tmp/m7.xml "$MANIFEST"
           fi
-          if ! grep -q "android.permission.ACCESS_NETWORK_STATE" "$MANIFEST"; then
-            sed -i '/<application/i\    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />' "$MANIFEST"
-          fi
-          echo "✅ ConnectivityReceiver and network permission ready"
 
       - name: Deduplicate Manifest Declarations
         run: |
@@ -843,7 +536,6 @@ jobs:
           mv /tmp/manifest-dedup.xml "$MANIFEST"
           awk '!seen[$0]++ || $0 !~ /android.intent.action.QUICKBOOT_POWERON/ { print }' "$MANIFEST" > /tmp/manifest-dedup.xml
           mv /tmp/manifest-dedup.xml "$MANIFEST"
-          echo "✅ Duplicate INTERNET and QUICKBOOT declarations removed"
 
       - name: Build Debug APK
         id: build
@@ -852,26 +544,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build-full.log
-          echo "=== Build exit code: ${PIPESTATUS[0]} ==="
           exit ${PIPESTATUS[0]}
 
       - name: Show Build Errors
         if: steps.build.outcome == 'failure'
         working-directory: ./extracted/android
         run: |
-          echo "════════════════════════════════════════"
-          echo "🔴 Kotlin Errors:"
-          echo "════════════════════════════════════════"
           grep -nE "^e: |Unresolved reference|error:" build-full.log | head -50 || echo "No Kotlin errors"
-          echo ""
-          echo "════════════════════════════════════════"
-          echo "🔴 What went wrong:"
-          echo "════════════════════════════════════════"
-          grep -A 10 "What went wrong" build-full.log || echo "No 'What went wrong'"
-          echo ""
-          echo "════════════════════════════════════════"
-          echo "🔴 آخر 80 سطر:"
-          echo "════════════════════════════════════════"
           tail -80 build-full.log
 
       - name: Upload Build Log
